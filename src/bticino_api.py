@@ -8,6 +8,7 @@ so the listener keeps running on a plain Python 3.9 installation:
   GET  /api/v1/events                     text/event-stream of events
   GET  /api/v1/snapshot.jpg?width=&height= latest image, optionally scaled
   POST /api/v1/entrances/<name>/open      open an entrance
+  POST /api/v1/staircase-light            switch the staircase light
   GET  /api/v1/ringer                     ringer/answering-machine state (optimistic)
   POST /api/v1/ringer/<mute|voicemail|volume>  set a ringer control, body {"value": ...}
 
@@ -30,6 +31,7 @@ EVENT_HISTORY = 50
 KEEPALIVE_SECONDS = 15
 MAX_SUBSCRIBERS = 8
 ENTRANCE_PATH = re.compile(r'^/api/v1/entrances/([a-z0-9_-]{1,32})/open$')
+STAIRCASE_PATH = re.compile(r'^/api/v1/staircase-light$')
 RINGER_PATH = re.compile(r'^/api/v1/ringer/(mute|voicemail|volume)$')
 
 
@@ -249,6 +251,14 @@ class ApiHandler(BaseHTTPRequestHandler):
                 result = {'ok': False, 'error': f'listener_unavailable: {type(error).__name__}'}
             status = 200 if result.get('ok') else {'unknown_entrance': 404, 'entrance_busy': 409,
                                                      'opening_disabled': 403}.get(result.get('error'), 503)
+            self.send_json(status, result)
+            return
+        if STAIRCASE_PATH.match(path):
+            try:
+                result = self.server.commands({'command': 'staircase_light'})
+            except Exception as error:  # the listener may be reconnecting
+                result = {'ok': False, 'error': f'listener_unavailable: {type(error).__name__}'}
+            status = 200 if result.get('ok') else {'staircase_light_disabled': 404}.get(result.get('error'), 503)
             self.send_json(status, result)
             return
         if ringer:

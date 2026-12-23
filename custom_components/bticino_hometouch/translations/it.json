@@ -66,6 +66,9 @@
       },
       "refresh_picture_named": {
         "name": "Aggiorna foto {camera}"
+      },
+      "staircase_light": {
+        "name": "Luce scale"
       }
     },
     "camera": {

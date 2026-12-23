@@ -23,6 +23,7 @@ opening the gates. Pick what you use at home:
 | Live view with sound | ✅ | ✅ (through Home Assistant's built-in go2rtc) |
 | Talk to the door, answer a ring | ✅ | ✅ dashboard card (HTTPS) |
 | Open the gates | ✅ as locks | ✅ as buttons |
+| Staircase light | ✅ as a lightbulb (optional) | ✅ as a button (optional) |
 | Guide | **[Plugin guide](homebridge-bticino-hometouch/README.md)** | **[Home Assistant guide](docs/home-assistant.md)** |
 
 Each one works on its own; using both is fine (each registers as one more

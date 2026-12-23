@@ -5,6 +5,21 @@ describe implemented behavior separately from physical validation. The
 Homebridge plugin is published on npm (`homebridge-bticino-hometouch`); the
 Home Assistant integration is installed from this repository through HACS.
 
+## 2026-12-23
+
+### Added (plugin 0.20.0, Home Assistant 0.5.0)
+
+- **Staircase-light button.** A new optional control switches the entrance
+  panel's staircase light — the one in the HOMETOUCH door-entry menu — through
+  the same SIP-MESSAGE transport as the entrance locks, sending the OpenWebNet
+  frame `*8*23*<address>##` (WHO=8, WHERE=23). It is a single command with no
+  release, because the panel runs the light on its own timer. In Apple Home it
+  appears as a momentary lightbulb inside the doorbell accessory (enable it and
+  set the address in the plugin settings, usually the same address as the first
+  entrance); in Home Assistant it appears as a button when the listener reports
+  the capability. Requested in issue #69. It works independently of the locks,
+  so a system with only a staircase light and no entrance lock is supported.
+
 ## 2026-11-28
 
 ### Changed (plugin 0.19.4, Home Assistant 0.4.2)

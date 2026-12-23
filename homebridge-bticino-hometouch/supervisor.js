@@ -62,6 +62,8 @@ class ListenerSupervisor {
       entrance_open_enabled: Object.keys(entrances).length > 0,
       entrances,
     };
+    const light = this.settings.staircaseLight;
+    if (light && /^[0-9]{1,4}$/.test(String(light.address ?? ''))) config.staircase_light_address = String(light.address);
     if (this.settings.api) config.api = this.settings.api;
     if (this.settings.ringer) {
       config.ringer_enabled = this.settings.ringer.enabled === true;

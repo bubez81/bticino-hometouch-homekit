@@ -87,6 +87,17 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.request('/api/v1/entrances/SCALA/open', method='POST')[0], 404)
         self.assertEqual(self.request('/api/v1/entrances/scala/open', method='GET')[0], 404)
 
+    def test_staircase_light(self):
+        self.command_result = {'ok': True, 'state': 'sent_unconfirmed', 'entrance': 'staircase_light'}
+        status, _, _ = self.request('/api/v1/staircase-light', method='POST')
+        self.assertEqual(status, 200)
+        self.assertEqual(self.commands, [{'command': 'staircase_light'}])
+        self.command_result = {'ok': False, 'error': 'staircase_light_disabled'}
+        self.assertEqual(self.request('/api/v1/staircase-light', method='POST')[0], 404)
+        self.command_result = {'ok': False, 'error': 'sip_unavailable'}
+        self.assertEqual(self.request('/api/v1/staircase-light', method='POST')[0], 503)
+        self.assertEqual(self.request('/api/v1/staircase-light', method='GET')[0], 404)
+
     def test_snapshot_sizes(self):
         status, content_type, body = self.request('/api/v1/snapshot.jpg?width=1280&height=720')
         self.assertEqual((status, content_type, body), (200, 'image/jpeg', b'\xff\xd8jpeg'))
