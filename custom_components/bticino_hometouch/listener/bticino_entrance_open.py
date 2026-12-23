@@ -4,6 +4,10 @@ The gateway accepts `*8*19*<address>##` (press) and `*8*20*<address>##`
 (release) for the lock actuator at <address>. A 200 response confirms delivery
 to the gateway, not that the door physically opened.
 
+The same transport also carries the staircase-light command `*8*23*<address>##`
+(OpenWebNet WHO=8, WHERE=23): a single frame with no release, because the panel
+runs the stairwell light on its own timer.
+
 The opener outlives individual SIP connections, so a release whose send fails
 during a reconnect is retried on the next connection until a deadline. A
 request made while the connection is down waits for the next one, and then for
@@ -70,7 +74,8 @@ def build_message(sender, domain, body):
 
 
 class EntranceOpener:
-    def __init__(self, entrances, pulse_seconds=1.0, enabled=False, clock=time.monotonic, log=print):
+    def __init__(self, entrances, pulse_seconds=1.0, enabled=False, staircase_light=None,
+                 clock=time.monotonic, log=print):
         self.entrances = {}
         for name, address in (entrances or {}).items():
             name, address = str(name), str(address)
@@ -80,6 +85,12 @@ class EntranceOpener:
         self.pulse_seconds = float(pulse_seconds)
         if not 0.2 <= self.pulse_seconds <= 10:
             raise ValueError('entrance pulse must be between 0.2 and 10 seconds')
+        self.staircase_light = None
+        if staircase_light is not None and str(staircase_light) != '':
+            address = str(staircase_light)
+            if not ADDRESS.match(address):
+                raise ValueError(f'Invalid staircase light address: {staircase_light!r}')
+            self.staircase_light = address
         self.enabled = enabled is True
         self.clock = clock
         self.log = log
@@ -90,7 +101,8 @@ class EntranceOpener:
     @classmethod
     def from_config(cls, config, log=print):
         return cls(config.get('entrances', {}), config.get('entrance_pulse_seconds', 1.0),
-                   config.get('entrance_open_enabled', False), log=log)
+                   config.get('entrance_open_enabled', False),
+                   config.get('staircase_light_address'), log=log)
 
     def request(self, name, sender, domain):
         if not self.enabled:
@@ -112,6 +124,22 @@ class EntranceOpener:
             self.results[name]['press'] = f'send_failed: {error}'
             self.log(f'APERTURA {name}: invio pressione fallito: {error}')
         return {'ok': True, 'state': 'sent_unconfirmed', 'entrance': name}
+
+    def light(self, sender, domain):
+        """Switch the staircase light: a single `*8*23*<address>##` frame, no
+        release. Independent of the lock pulse, so it works even without any
+        configured entrance and never blocks (or is blocked by) an opening."""
+        if self.staircase_light is None:
+            return {'ok': False, 'error': 'staircase_light_disabled'}
+        self.results['staircase_light'] = {'requested': time.time(), 'press': 'sending'}
+        self.log('LUCE SCALE: comando')
+        try:
+            self._send(sender, domain, 'staircase_light', 'press', f'*8*23*{self.staircase_light}##')
+        except (OSError, ValueError) as error:
+            self.results['staircase_light']['press'] = f'send_failed: {error}'
+            self.log(f'LUCE SCALE: invio fallito: {error}')
+            return {'ok': False, 'error': 'send_failed', 'entrance': 'staircase_light'}
+        return {'ok': True, 'state': 'sent_unconfirmed', 'entrance': 'staircase_light'}
 
     def tick(self, sender, domain):
         now = self.clock()
@@ -149,6 +177,7 @@ class EntranceOpener:
     def status(self):
         return {'ok': True, 'enabled': self.enabled, 'pulse_seconds': self.pulse_seconds,
                 'entrances': sorted(self.entrances), 'busy': self.active is not None,
+                'staircase_light': self.staircase_light is not None,
                 'results': {name: dict(result) for name, result in self.results.items()}}
 
     def _send(self, sender, domain, name, phase, body):

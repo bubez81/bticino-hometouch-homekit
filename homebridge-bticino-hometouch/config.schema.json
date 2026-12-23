@@ -33,6 +33,29 @@
           }
         }
       },
+      "staircaseLight": {
+        "title": "Staircase light",
+        "type": "object",
+        "description": "A button for the entrance panel's staircase light, the one in the HOMETOUCH door-entry menu. The address is usually the same as the first entrance (e.g. 20).",
+        "properties": {
+          "enabled": {
+            "title": "Add a staircase light button",
+            "type": "boolean",
+            "default": false
+          },
+          "name": {
+            "title": "Name",
+            "type": "string",
+            "default": "Luce scale",
+            "maxLength": 64
+          },
+          "address": {
+            "title": "Address",
+            "type": "string",
+            "pattern": "^[0-9]{1,4}$"
+          }
+        }
+      },
       "liveAudio": {
         "title": "Sound in the live view",
         "type": "boolean",
@@ -147,6 +170,16 @@
       "items": [
         "entrances[].name",
         "entrances[].address"
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Staircase light",
+      "expandable": true,
+      "items": [
+        "staircaseLight.enabled",
+        "staircaseLight.name",
+        "staircaseLight.address"
       ]
     },
     "liveAudio",

@@ -103,5 +103,47 @@ class EntranceOpenerTests(unittest.TestCase):
         self.assertEqual(self.sent,[])
         self.assertIn('send_failed',self.opener.status()['results']['scala']['press'])
 
+    def test_staircase_light_sends_single_frame(self):
+        opener=EntranceOpener({'scala':'20'},staircase_light='23',enabled=True,
+            clock=self.clock,log=self.logs.append)
+        result=opener.light(self.sender,'example.invalid')
+        self.assertEqual(result,{'ok':True,'state':'sent_unconfirmed','entrance':'staircase_light'})
+        self.assertEqual([self.body(p) for p in self.sent],['*8*23*23##'])
+        # No release pulse: a tick sends nothing more and nothing is "busy".
+        self.clock.now+=5
+        opener.tick(self.sender,'example.invalid')
+        self.assertEqual(len(self.sent),1)
+        self.assertFalse(opener.status()['busy'])
+        self.assertTrue(opener.status()['staircase_light'])
+
+    def test_staircase_light_works_without_entrances(self):
+        opener=EntranceOpener({},staircase_light='7',clock=self.clock,log=self.logs.append)
+        self.assertFalse(opener.enabled)
+        self.assertTrue(opener.light(self.sender,'example.invalid')['ok'])
+        self.assertEqual(self.body(self.sent[-1]),'*8*23*7##')
+
+    def test_staircase_light_disabled_when_unset(self):
+        self.assertEqual(self.opener.light(self.sender,'example.invalid')['error'],'staircase_light_disabled')
+        self.assertEqual(self.sent,[])
+        self.assertFalse(self.opener.status()['staircase_light'])
+
+    def test_staircase_light_response_recorded(self):
+        opener=EntranceOpener({},staircase_light='23',clock=self.clock,log=self.logs.append)
+        opener.light(self.sender,'example.invalid')
+        call_id=self.call_id(self.sent[0])
+        self.assertTrue(opener.on_response(call_id,'SIP/2.0 200 Ok'))
+        self.assertEqual(opener.status()['results']['staircase_light']['press'],'SIP/2.0 200 Ok')
+
+    def test_invalid_staircase_light_address(self):
+        for bad in ('2x','12345','a b'):
+            with self.assertRaises(ValueError):EntranceOpener({},staircase_light=bad)
+
+    def test_failed_staircase_light_send_reports_error(self):
+        def fail(_packet):raise OSError('Disconnected')
+        self.sender.send=fail
+        opener=EntranceOpener({},staircase_light='23',clock=self.clock,log=self.logs.append)
+        self.assertEqual(opener.light(self.sender,'example.invalid')['error'],'send_failed')
+        self.assertIn('send_failed',opener.status()['results']['staircase_light']['press'])
+
 
 if __name__=='__main__':unittest.main()

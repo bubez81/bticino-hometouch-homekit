@@ -534,8 +534,10 @@ def api_info():
     live_url = (CONFIG.get("api") or {}).get("live_rtsp_url")
     info = {"entrances": sorted(ENTRANCE_OPENER.entrances) if ENTRANCE_OPENER.enabled else [],
             "opening_enabled": ENTRANCE_OPENER.enabled,
+            "staircase_light": ENTRANCE_OPENER.staircase_light is not None,
             "entrance_classification": ENTRANCE_CLASSIFICATION_ENABLED,
             "capabilities": ["events", "snapshot"] + (["open"] if ENTRANCE_OPENER.enabled else [])
+                            + (["staircase_light"] if ENTRANCE_OPENER.staircase_light is not None else [])
                             + (["live"] if live_url else [])
                             + (["ringer"] if RINGER.enabled else [])
                             + (["ringer_volume"] if RINGER.enabled and RINGER.volume_enabled else []),
@@ -548,10 +550,14 @@ def api_info():
 
 
 def api_command(request):
-    if request.get("command") == "open_entrance":
+    command = request.get("command")
+    if command == "open_entrance":
         # Waits for a reconnection and for the gateway's answer (Apple Home and Home Assistant).
         return open_and_confirm(lambda: listener_command(request), ENTRANCE_OPENER.results,
                                 request.get("entrance"))
+    if command == "staircase_light":
+        return open_and_confirm(lambda: listener_command(request), ENTRANCE_OPENER.results,
+                                "staircase_light")
     return listener_command(request)
 
 
@@ -1392,6 +1398,12 @@ class HomtouchListener:
             result = ENTRANCE_OPENER.request(request.get('entrance'), self, DOMAIN)
             api_publish("entrance_open", entrance=request.get('entrance'),
                             result=result.get('state') or result.get('error'))
+            return result
+        if command == 'staircase_light':
+            if not self.registered:
+                return {'ok': False, 'error': 'sip_unavailable'}
+            result = ENTRANCE_OPENER.light(self, DOMAIN)
+            api_publish("staircase_light", result=result.get('state') or result.get('error'))
             return result
         if command == 'entrance_status':
             return ENTRANCE_OPENER.status()
@@ -2338,6 +2350,8 @@ def main():
         log(f"Classificazione ingressi diagnostica: {len(ENTRANCE_PROFILES)} profili, frame={ENTRANCE_CLASSIFICATION_FRAME}")
     if ENTRANCE_OPENER.enabled:
         log(f"Apertura ingressi attiva: {', '.join(sorted(ENTRANCE_OPENER.entrances))}; impulso {ENTRANCE_OPENER.pulse_seconds}s")
+    if ENTRANCE_OPENER.staircase_light is not None:
+        log(f"Luce scale attiva (indirizzo {ENTRANCE_OPENER.staircase_light})")
     if RINGER.enabled:
         log(f"Controlli suoneria attivi (muto, segreteria{', volume' if RINGER.volume_enabled else ''}); stato ottimistico, nessuna lettura")
     log("=" * 70)

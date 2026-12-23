@@ -66,6 +66,9 @@
       },
       "refresh_picture_named": {
         "name": "Refresh picture {camera}"
+      },
+      "staircase_light": {
+        "name": "Staircase light"
       }
     },
     "camera": {

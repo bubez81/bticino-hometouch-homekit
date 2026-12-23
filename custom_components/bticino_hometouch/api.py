@@ -75,6 +75,10 @@ class HometouchApi:
         # The listener waits up to 20 s for a reconnection of the HOMETOUCH, then for its answer.
         return await self._json("POST", f"/entrances/{entrance}/open", timeout=35)
 
+    async def staircase_light(self) -> dict[str, Any]:
+        # Same transport and reconnection wait as opening an entrance.
+        return await self._json("POST", "/staircase-light", timeout=35)
+
     async def ringer_status(self) -> dict[str, Any]:
         return await self._json("GET", "/ringer")
 

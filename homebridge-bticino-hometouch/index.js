@@ -10,6 +10,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { ListenerSupervisor } = require('./supervisor');
 const { addEntranceLocks, normalizeEntrances } = require('./entrance-locks');
+const { addStaircaseLight } = require('./staircase-light');
 const { addRingerControls } = require('./ringer-controls');
 const { RecordingDelegate, recordingOptions } = require('./recording-delegate');
 const { addConnectionSensor } = require('./connection-sensor');
@@ -36,6 +37,15 @@ function bundledFfmpeg() {
   try { return require('ffmpeg-for-homebridge'); } catch (_) { return null; }
 }
 
+// The optional staircase-light button, or null when it is off or misconfigured.
+function normalizeStaircaseLight(config) {
+  if (!config || config.enabled !== true) return null;
+  const address = String(config.address ?? '').trim();
+  if (!/^[0-9]{1,4}$/.test(address)) return null;
+  const name = String(config.name || 'Luce scale').trim().slice(0, 64) || 'Luce scale';
+  return {name, address};
+}
+
 /**
  * All-in-one platform: runs the bundled listener and publishes one Video
  * Doorbell accessory with live view, two-way audio and one lock per entrance.
@@ -51,6 +61,7 @@ class BTicinoPlatform {
     log.info(`BTicino HOMETOUCH ${require('./package.json').version} avviato`);
     const ffmpeg = this.config.ffmpegPath || bundledFfmpeg() || 'ffmpeg';
     const entrances = normalizeEntrances(this.config.entrances);
+    const staircaseLight = normalizeStaircaseLight(this.config.staircaseLight);
     const ringer = {enabled: this.config.ringerControls === true,
       volume: this.config.ringerVolume === true,
       volumeCodes: Array.isArray(this.config.ringerVolumeCodes) ? this.config.ringerVolumeCodes : undefined};
@@ -58,13 +69,13 @@ class BTicinoPlatform {
     const venv = path.join(storage, 'python', 'bin', 'python3');
     const python = this.config.pythonPath || (fs.existsSync(venv) ? venv : 'python3');
     this.supervisor = new ListenerSupervisor({storage, python, ffmpeg, socket: this.config.ipcSocket,
-      settings: {entrances, api: this.homeAssistantApi(storage), ringer}, log});
+      settings: {entrances, staircaseLight, api: this.homeAssistantApi(storage), ringer}, log});
     if (!this.supervisor.start()) return;
     this.doorbell = new BTicinoAccessory(log, {
       name: this.config.name || 'Videocitofono', ipcSocket: this.supervisor.socket,
       enableCamera: true, enableHapLive: true, enableTwoWayAudio: true, standalone: true,
       ffmpegPath: ffmpeg, audioFfmpegPath: ffmpeg, liveAudio: this.config.liveAudio !== false,
-      entrances, serialNumber: this.config.serialNumber, connectionSensor: this.config.connectionSensor !== false,
+      entrances, staircaseLight, serialNumber: this.config.serialNumber, connectionSensor: this.config.connectionSensor !== false,
       ringer: ringer.enabled ? {mute: true, voicemail: true, volume: ringer.volume} : null,
       hksvRecording: this.config.hksvRecording === true,
     }, api);
@@ -181,6 +192,9 @@ class BTicinoAccessory {
     this.controllers.forEach(controller => accessory.configureController(controller));
     if (Array.isArray(this.config.entrances) && this.config.entrances.length)
       this.lockServices = addEntranceLocks(this.api, accessory, this.config.entrances,
+        this.config.ipcSocket || '/tmp/bticino-hometouch.sock', this.log);
+    if (this.config.staircaseLight)
+      this.staircaseLightService = addStaircaseLight(this.api, accessory, this.config.staircaseLight,
         this.config.ipcSocket || '/tmp/bticino-hometouch.sock', this.log);
     if (this.config.connectionSensor === true)
       this.connectionSensor = addConnectionSensor(this.api, accessory,

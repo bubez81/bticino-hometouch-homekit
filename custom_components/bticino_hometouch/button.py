@@ -19,6 +19,7 @@ OPEN_ERRORS = {
     "rejected": "il HOMETOUCH ha rifiutato il comando",
     "send_failed": "comando non inviato al HOMETOUCH",
     "entrance_busy": "un'altra apertura è in corso",
+    "staircase_light_disabled": "la luce scale non è configurata",
 }
 REFRESH_ERRORS = {
     "live_running": "è in corso una live: la foto si aggiorna quando finisce",
@@ -34,6 +35,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: HometouchConfigEntry,
     hub = entry.runtime_data
     buttons: list[ButtonEntity] = (
         [HometouchOpenButton(hub, name) for name in hub.entrances] if hub.info.get("opening_enabled") else [])
+    if hub.info.get("staircase_light"):
+        buttons.append(HometouchStaircaseLightButton(hub))
     for camera in sorted(hub.sources):
         name = (entry.options.get(CONF_SECOND_CAMERA) or DEFAULT_SECOND_CAMERA).strip()[:64] or DEFAULT_SECOND_CAMERA
         buttons.append(HometouchRefreshPictureButton(hub, camera, name if camera else None))
@@ -65,6 +68,25 @@ class HometouchOpenButton(HometouchEntity, ButtonEntity):
         if not result.get("ok"):
             error = result.get("error")
             raise HomeAssistantError(f"Apertura non riuscita: {OPEN_ERRORS.get(error, error)}")
+
+
+class HometouchStaircaseLightButton(HometouchEntity, ButtonEntity):
+    """Switches the entrance panel's staircase light (a single OpenWebNet frame)."""
+
+    _attr_translation_key = "staircase_light"
+    _attr_icon = "mdi:stairs"
+
+    def __init__(self, hub) -> None:
+        super().__init__(hub, "staircase_light")
+
+    async def async_press(self) -> None:
+        try:
+            result = await self.hub.api.staircase_light()
+        except ApiError as err:
+            raise HomeAssistantError(f"Luce scale non inviata: {err}") from err
+        if not result.get("ok"):
+            error = result.get("error")
+            raise HomeAssistantError(f"Luce scale non riuscita: {OPEN_ERRORS.get(error, error)}")
 
 
 class HometouchRefreshPictureButton(HometouchEntity, ButtonEntity):

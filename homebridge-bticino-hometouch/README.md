@@ -17,6 +17,8 @@ BTicino HOMETOUCH video door entry in Apple Home, with one plugin:
   ring from the notification and talk to the door;
 - **one lock per entrance** inside the doorbell, so the ring notification
   offers the gates;
+- optional **staircase-light button** (the one in the door-entry menu), as a
+  momentary lightbulb inside the doorbell;
 - optional **HomeKit Secure Video**: a clip of each ring, saved to iCloud and
   kept in Apple Home even when the ring notification is missed;
 - optional connection for the Home Assistant integration in the same
