@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -45,6 +46,58 @@ def load_public_config():
 
 
 CONFIG = load_public_config()
+
+# Optional HTTP webhook fired (fire-and-forget) on every incoming ring, so an
+# external integration (e.g. Home Assistant) can be notified reliably and
+# independently of its own SIP listener. Never blocks or disturbs SIP handling.
+RING_WEBHOOK_URL = CONFIG.get("ring_webhook_url") or os.environ.get(
+    "BTICINO_RING_WEBHOOK_URL", ""
+)
+
+# Optional read-only LAN endpoint that serves ONLY the latest ring snapshot
+# (/snapshot.jpg), so an external integration (e.g. Home Assistant) can show
+# the real visitor frame instead of a grey one it cannot capture during the
+# call. No control/open endpoints here; restricted to a single allowed IP.
+try:
+    RING_SNAPSHOT_PORT = int(
+        CONFIG.get("ring_snapshot_port")
+        or os.environ.get("BTICINO_RING_SNAPSHOT_PORT", "0")
+        or 0
+    )
+except (TypeError, ValueError):
+    RING_SNAPSHOT_PORT = 0
+RING_SNAPSHOT_ALLOW_IP = CONFIG.get("ring_snapshot_allow_ip") or os.environ.get(
+    "BTICINO_RING_SNAPSHOT_ALLOW_IP", ""
+)
+
+
+def _post_ring_webhook():
+    """Fire-and-forget POST to RING_WEBHOOK_URL in a detached daemon thread.
+
+    Fully isolated from SIP: runs off-thread, short timeout, swallows every
+    error. If the target is down or slow, SIP/HomeKit never notice.
+    """
+    url = RING_WEBHOOK_URL
+    if not url:
+        return
+
+    def _send():
+        try:
+            request = urllib.request.Request(
+                url,
+                data=b'{"source": "cubetto", "event": "ring"}',
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(request, timeout=5) as response:
+                response.read()
+        except Exception:
+            pass
+
+    try:
+        threading.Thread(target=_send, name="ring-webhook", daemon=True).start()
+    except Exception:
+        pass
 
 
 def resolve_executable(config_key, environment_key, command, candidates):
@@ -494,6 +547,8 @@ def api_publish(event_type, call_id=None, **data):
             log(f"API evento {event_type} non pubblicato: {type(exc).__name__}")
         except OSError:
             pass
+    if event_type == "ring":
+        _post_ring_webhook()
 
 
 def api_snapshot(width=None, height=None):
@@ -632,6 +687,32 @@ def start_snapshot_server():
     )
     threading.Thread(target=server.serve_forever, daemon=True).start()
     log(f"Snapshot HTTP locale: http://{SNAPSHOT_HTTP_HOST}:{SNAPSHOT_HTTP_PORT}/snapshot.jpg")
+    return server
+
+
+class LanSnapshotHandler(SnapshotHandler):
+    """Same snapshot-only endpoint as SnapshotHandler, exposed on the LAN but
+    restricted to a single allowed client IP. Read-only: no control routes."""
+
+    def do_GET(self):
+        allow = RING_SNAPSHOT_ALLOW_IP
+        if allow and self.client_address[0] != allow:
+            self.send_error(403)
+            return
+        super().do_GET()
+
+
+def start_lan_snapshot_server():
+    if not RING_SNAPSHOT_PORT:
+        return None
+    try:
+        server = ThreadingHTTPServer(("0.0.0.0", RING_SNAPSHOT_PORT), LanSnapshotHandler)
+    except OSError as exc:
+        log(f"Snapshot LAN non avviato ({type(exc).__name__}): porta {RING_SNAPSHOT_PORT}")
+        return None
+    threading.Thread(target=server.serve_forever, name="lan-snapshot", daemon=True).start()
+    log(f"Snapshot LAN: http://0.0.0.0:{RING_SNAPSHOT_PORT}/snapshot.jpg "
+        f"(consentito solo {RING_SNAPSHOT_ALLOW_IP or 'tutti'})")
     return server
 
 
@@ -2326,6 +2407,7 @@ def main():
         if len(ENTRANCE_PROFILES) < 2:
             raise RuntimeError("classificazione ingressi attiva ma servono almeno due profili")
     snapshot_server = start_snapshot_server()
+    lan_snapshot_server = start_lan_snapshot_server()
     try:
         API_BUS.seed_last_ring(last_ring_from_snapshots())
     except (OSError, ValueError) as exc:

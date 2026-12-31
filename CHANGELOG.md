@@ -5,6 +5,37 @@ describe implemented behavior separately from physical validation. The
 Homebridge plugin is published on npm (`homebridge-bticino-hometouch`); the
 Home Assistant integration is installed from this repository through HACS.
 
+## 2027-01-01
+
+### Added (plugin 0.21.0, Home Assistant 0.6.0)
+
+- **Ring bridge for Home Assistant.** Two optional, self-contained ways for the
+  listener to help an external integration show every ring reliably, without
+  depending on Home Assistant's own SIP listener:
+  - a **ring webhook** — a fire-and-forget HTTP POST sent on every incoming ring
+    to a configurable URL. It runs on a detached thread with a short timeout and
+    swallows every error, so it never blocks or disturbs SIP/HomeKit handling; if
+    the target is down or slow, the listener does not notice. Home Assistant can
+    use it to trigger its notification even when its own listener misses or
+    delays the call.
+  - a **read-only snapshot endpoint** — an optional LAN HTTP server that serves
+    only the latest ring snapshot at `/snapshot.jpg`, restricted to a single
+    allowed client address. It exposes no control or opening routes. Home
+    Assistant can show the real visitor frame it is often unable to capture
+    itself while the call is active (the stream is taken by whoever answers).
+
+  Both are off by default and set in the plugin's Home Assistant settings (*Ring
+  webhook URL*, *Ring snapshot LAN port*, *Address allowed to read the
+  snapshot*).
+
+### Changed
+
+- **Ring-notification blueprint.** The notification is now sent instantly with
+  the opening buttons and live view on hold; in parallel a fresh camera frame is
+  captured to a local file and the same notification is silently refreshed with
+  it, retrying a few times, so the thumbnail shows the visitor instead of a blank
+  placeholder.
+
 ## 2026-12-23
 
 ### Added (plugin 0.20.0, Home Assistant 0.5.0)
