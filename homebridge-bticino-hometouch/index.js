@@ -69,7 +69,7 @@ class BTicinoPlatform {
     const venv = path.join(storage, 'python', 'bin', 'python3');
     const python = this.config.pythonPath || (fs.existsSync(venv) ? venv : 'python3');
     this.supervisor = new ListenerSupervisor({storage, python, ffmpeg, socket: this.config.ipcSocket,
-      settings: {entrances, staircaseLight, api: this.homeAssistantApi(storage), ringer}, log});
+      settings: {entrances, staircaseLight, api: this.homeAssistantApi(storage), ringer, ...this.ringBridge()}, log});
     if (!this.supervisor.start()) return;
     this.doorbell = new BTicinoAccessory(log, {
       name: this.config.name || 'Videocitofono', ipcSocket: this.supervisor.socket,
@@ -103,6 +103,21 @@ class BTicinoPlatform {
     return {enabled: true, bind: '0.0.0.0', port, token_file: file,
       allowed_clients: Array.isArray(ha.allowedClients) ? ha.allowedClients : [],
       ...(ha.liveRtspUrl ? {live_rtsp_url: ha.liveRtspUrl} : {})};
+  }
+
+  // Optional ring bridge for Home Assistant: forwards the plugin options into
+  // top-level listener config keys. A webhook POSTed on every ring, and a
+  // read-only LAN endpoint serving the latest snapshot to one allowed address.
+  ringBridge() {
+    const ha = this.config.homeAssistant || {};
+    const out = {};
+    if (typeof ha.ringWebhookUrl === 'string' && ha.ringWebhookUrl.trim())
+      out.ringWebhookUrl = ha.ringWebhookUrl.trim();
+    if (Number.isInteger(ha.snapshotServerPort) && ha.snapshotServerPort >= 1024 && ha.snapshotServerPort <= 65535)
+      out.ringSnapshotPort = ha.snapshotServerPort;
+    if (typeof ha.snapshotAllowedClient === 'string' && ha.snapshotAllowedClient.trim())
+      out.ringSnapshotAllowedClient = ha.snapshotAllowedClient.trim();
+    return out;
   }
 
   // Accessories restored from Homebridge's cache (the second camera).

@@ -139,6 +139,23 @@
           "liveRtspUrl": {
             "title": "Live RTSP URL for Home Assistant (optional, go2rtc)",
             "type": "string"
+          },
+          "ringWebhookUrl": {
+            "title": "Ring webhook URL (optional)",
+            "description": "POSTed (fire-and-forget) on every ring, so Home Assistant can trigger its notification independently of its own SIP listener. Example: http://HA_IP:8123/api/webhook/your_id",
+            "type": "string"
+          },
+          "snapshotServerPort": {
+            "title": "Ring snapshot LAN port (optional)",
+            "description": "If set, serves the latest ring snapshot read-only at http://THIS_HOST:PORT/snapshot.jpg, so Home Assistant can show the real visitor frame. Leave blank to disable.",
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 65535
+          },
+          "snapshotAllowedClient": {
+            "title": "Address allowed to read the snapshot (recommended)",
+            "description": "Only this IP may fetch the snapshot server above. Set it to the Home Assistant address. Leave blank to allow any client on the LAN.",
+            "type": "string"
           }
         }
       },
@@ -198,7 +215,10 @@
         "homeAssistant.enabled",
         "homeAssistant.port",
         "homeAssistant.allowedClients",
-        "homeAssistant.liveRtspUrl"
+        "homeAssistant.liveRtspUrl",
+        "homeAssistant.ringWebhookUrl",
+        "homeAssistant.snapshotServerPort",
+        "homeAssistant.snapshotAllowedClient"
       ]
     },
     {

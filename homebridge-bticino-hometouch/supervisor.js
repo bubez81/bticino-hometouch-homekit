@@ -71,6 +71,12 @@ class ListenerSupervisor {
       if (Array.isArray(this.settings.ringer.volumeCodes) && this.settings.ringer.volumeCodes.length)
         config.ringer_volume_codes = this.settings.ringer.volumeCodes;
     }
+    // Optional ring bridge for Home Assistant: a webhook POSTed on every ring,
+    // and a read-only LAN endpoint serving the latest snapshot. Set here from
+    // the plugin options; an onboarding.json value survives when left blank.
+    if (this.settings.ringWebhookUrl) config.ring_webhook_url = String(this.settings.ringWebhookUrl);
+    if (this.settings.ringSnapshotPort) config.ring_snapshot_port = Number(this.settings.ringSnapshotPort);
+    if (this.settings.ringSnapshotAllowedClient) config.ring_snapshot_allow_ip = String(this.settings.ringSnapshotAllowedClient);
     return config;
   }
 
